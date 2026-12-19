@@ -1,0 +1,56 @@
+name: Build eCUMpus iOS IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: |
+          PROJECT_YML=$(find . -maxdepth 3 -name 'project.yml' -print -quit)
+          PROJECT_DIR=$(dirname "$PROJECT_YML")
+          cd "$PROJECT_DIR"
+          xcodegen generate
+
+      - name: Build Unsigned Release App
+        run: |
+          PROJECT_YML=$(find . -maxdepth 3 -name 'project.yml' -print -quit)
+          PROJECT_DIR=$(dirname "$PROJECT_YML")
+          cd "$PROJECT_DIR"
+          xcodebuild \
+            -project eCUMpus.xcodeproj \
+            -scheme eCUMpus \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package Unsigned IPA
+        run: |
+          PROJECT_YML=$(find . -maxdepth 3 -name 'project.yml' -print -quit)
+          PROJECT_DIR=$(dirname "$PROJECT_YML")
+          APP_PATH="$PROJECT_DIR/build/Build/Products/Release-iphoneos/eCUMpus.app"
+          mkdir -p "$GITHUB_WORKSPACE/ipa_stage/Payload"
+          cp -R "$APP_PATH" "$GITHUB_WORKSPACE/ipa_stage/Payload/"
+          cd "$GITHUB_WORKSPACE/ipa_stage"
+          zip -qry "$GITHUB_WORKSPACE/eCUMpus-v1.0.ipa" Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eCUMpus-iOS-v1.0
+          path: eCUMpus-v1.0.ipa
